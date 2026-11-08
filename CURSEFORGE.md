@@ -40,6 +40,7 @@ Works with **WoW Forever**, **Classic Era** (Vanilla, Hardcore, Season of Discov
 ## Fits right in
 
 - **No typing needed.** Click the piggy on your minimap or the gold in your bags, or open **Esc → Options → AddOns → Piggy Bank**. Every setting is in the window.
+- **Controller friendly.** Bind a key or controller button to open the piggy. With the game's gamepad mode on, LB / RB switch tabs and the D-pad changes your savings rate.
 - **Minimap button** that lines up with your other addons' buttons and works with minimap button bags.
 - **Optional floating piggy** that shows your savings on screen.
 - **Info bars.** Titan Panel, ElvUI DataTexts, Bazooka, ChocolateBar and other LibDataBroker displays.

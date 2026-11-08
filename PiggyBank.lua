@@ -531,7 +531,11 @@ local function ApplyBaganator(widget)
     if not (widget.Money and widget:IsVisible() and IsBaganatorShowingMe(widget)) then return end
     if db.hideReal then
         local icon = "|T" .. PIG_ICON .. ":0|t "
-        widget.Money:SetText(icon .. GetMoneyString(Spendable(), true):gsub("|T", " |T"))
+        local text = icon .. GetMoneyString(Spendable(), true):gsub("|T", " |T")
+        -- Leave the layout alone when nothing changed; re-laying out bag frames on every
+        -- update makes gamepad cursors (ConsolePort) jump around the slots.
+        if widget.Money:GetText() == text then return end
+        widget.Money:SetText(text)
         widget.piggyApplied = true
     elseif widget.piggyApplied then
         widget.piggyApplied = nil
@@ -572,9 +576,12 @@ local function RefreshOverlays()
     local text = Money(Spendable())
     for moneyFrame, o in pairs(overlays) do
         local hide = ShouldHide(moneyFrame, o)
-        moneyFrame:SetAlpha(hide and 0 or 1)
-        o:SetShown(hide)
-        o.text:SetText(text)
+        if o.hidden ~= hide then
+            o.hidden = hide
+            moneyFrame:SetAlpha(hide and 0 or 1)
+            o:SetShown(hide)
+        end
+        if o.text:GetText() ~= text then o.text:SetText(text) end
         o.icon:SetDesaturated(db.broken)
     end
     for widget in pairs(baganatorWidgets) do ApplyBaganator(widget) end
@@ -584,6 +591,7 @@ local function CreateOverlay(moneyFrame, checkOwner)
     if not moneyFrame or overlays[moneyFrame] or not moneyFrame:GetParent() then return end
     local o = CreateFrame("Button", nil, moneyFrame:GetParent())
     o.checkOwner = checkOwner
+    o:Hide()
     o:SetAllPoints(moneyFrame)
     o:SetFrameLevel(moneyFrame:GetFrameLevel() + 5)
 
@@ -620,7 +628,7 @@ local function SetupBagOverlays()
     hooksecurefunc("MoneyFrame_Update", function(frame, money)
         if type(frame) == "string" then frame = _G[frame] end
         local o = frame and overlays[frame]
-        if o then
+        if o and o.shownMoney ~= money then
             o.shownMoney = money
             RefreshOverlays()
         end
@@ -1400,6 +1408,71 @@ local function SelectTab(f, id)
     end
 end
 
+-- Controller support (the game's built-in gamepad mode). While the window is open, the
+-- shoulder buttons switch tabs and the D-pad changes the savings rate. These are temporary
+-- override bindings, so your own controller bindings come back as soon as it closes.
+local function GamePadOn()
+    return C_GamePad and C_GamePad.IsEnabled and C_GamePad.IsEnabled() or false
+end
+
+local PAD_ACTIONS = {
+    { key = "PADLSHOULDER", name = "PiggyBankPadPrevTab" },
+    { key = "PADRSHOULDER", name = "PiggyBankPadNextTab" },
+    { key = "PADDLEFT", name = "PiggyBankPadRateDown" },
+    { key = "PADDRIGHT", name = "PiggyBankPadRateUp" },
+}
+
+local padBound, padPending = false, nil
+local padCombat = CreateFrame("Frame")
+
+-- Bindings can't change in combat, so a change asked for then waits until combat ends.
+local function SetGamePadBindings(f, on)
+    on = on and GamePadOn()
+    if on == padBound then padPending = nil return end
+    if InCombatLockdown() then
+        padPending = on
+        padCombat:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
+    end
+    padPending = nil
+    ClearOverrideBindings(f)
+    if on then
+        for _, a in ipairs(PAD_ACTIONS) do SetOverrideBindingClick(f, true, a.key, a.name) end
+    end
+    padBound = on
+end
+
+local function SetupGamePad(f)
+    local function Cycle(step)
+        local id = ((f.selectedTab or 1) - 1 + step) % #f.pages + 1
+        Sound("IG_CHARACTER_INFO_TAB")
+        SelectTab(f, id)
+    end
+    local function Nudge(step)
+        if f.selectedTab == 1 and not db.broken then SetRate(db.rate + step) end
+    end
+    local handlers = {
+        PiggyBankPadPrevTab = function() Cycle(-1) end,
+        PiggyBankPadNextTab = function() Cycle(1) end,
+        PiggyBankPadRateDown = function() Nudge(-1) end,
+        PiggyBankPadRateUp = function() Nudge(1) end,
+    }
+    for name, handler in pairs(handlers) do
+        local b = CreateFrame("Button", name, f)
+        b:Hide()
+        b:SetScript("OnClick", handler)
+    end
+
+    f.padHint = Label(f, "GameFontDisableSmall", "BOTTOM", 0, 10)
+    f.padHint:SetText(L["LB / RB: tabs   ·   D-pad: savings rate"])
+    f.padHint:Hide()
+
+    padCombat:SetScript("OnEvent", function(self)
+        self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+        if padPending ~= nil then SetGamePadBindings(f, padPending and f:IsShown()) end
+    end)
+end
+
 local function CreateMainFrame()
     local f, template = CreateFromFirst("Frame", "PiggyBankFrame", UIParent,
         { "ButtonFrameTemplate", "BasicFrameTemplateWithInset", "BackdropTemplate" })
@@ -1474,12 +1547,18 @@ local function CreateWindow()
     if f.realTabs and PanelTemplates_SetNumTabs then PanelTemplates_SetNumTabs(f, #TAB_NAMES) end
     SelectTab(f, 1)
 
+    SetupGamePad(f)
     f:SetScript("OnShow", function()
         Sound("IG_CHARACTER_INFO_OPEN")
         C_Timer.After(0, function() LayoutTabs(f) end) -- after the tabs' own OnShow resize
+        f.padHint:SetShown(GamePadOn())
+        SetGamePadBindings(f, true)
         Refresh()
     end)
-    f:SetScript("OnHide", function() Sound("IG_CHARACTER_INFO_CLOSE") end)
+    f:SetScript("OnHide", function()
+        Sound("IG_CHARACTER_INFO_CLOSE")
+        SetGamePadBindings(f, false)
+    end)
     ui.window = f
 end
 
@@ -1590,6 +1669,10 @@ local function RegisterOptionsPanel()
         InterfaceOptions_AddCategory(panel) -- older clients
     end
 end
+
+-- Key Bindings menu entry (Bindings.xml): bind it to a key or a controller button.
+BINDING_HEADER_PIGGYBANK = L["Piggy Bank"]
+BINDING_NAME_PIGGYBANK_TOGGLE = L["Open or close the piggy"]
 
 -- Click handler for the addon compartment button by the minimap (set in the TOC).
 function PiggyBank_OnCompartmentClick()

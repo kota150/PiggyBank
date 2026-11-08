@@ -1,0 +1,5 @@
+<Bindings>
+    <Binding name="PIGGYBANK_TOGGLE" header="PIGGYBANK">
+        PiggyBank_OnCompartmentClick()
+    </Binding>
+</Bindings>
