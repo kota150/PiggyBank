@@ -2,6 +2,11 @@
 
 All notable changes to Piggy Bank are listed here.
 
+## [1.5.1] - 2026-12-21
+
+### Added
+- **Spendable gold on info bars.** ElvUI DataTexts, Titan Panel and other LibDataBroker displays now list **Piggy Bank Spendable** next to **Piggy Bank**, so you can show your spendable gold, your savings, or both.
+
 ## [1.5.0] - 2026-11-07
 
 ### Added

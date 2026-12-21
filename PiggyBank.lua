@@ -872,9 +872,19 @@ local function SetupDataBroker()
         OnClick = function() ui.ToggleWindow() end,
         OnTooltipShow = function(tooltip) FillTooltip(tooltip) end,
     })
+    -- A second display, so people can pick savings, spendable gold, or both
+    ui.spendableBroker = LDB:NewDataObject("Piggy Bank Spendable", {
+        type = "data source",
+        label = L["Spendable"],
+        icon = PIG_ICON,
+        text = "",
+        OnClick = function() ui.ToggleWindow() end,
+        OnTooltipShow = function(tooltip) FillTooltip(tooltip) end,
+    })
 end
 
 local function RefreshDataBroker()
+    if ui.spendableBroker then ui.spendableBroker.text = Money(Spendable()) end
     if not ui.broker then return end
     ui.broker.text = db.broken and ("|cffff5555" .. L["Smashed!"] .. "|r") or Money(db.savings)
 end

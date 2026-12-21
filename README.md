@@ -20,7 +20,7 @@ Works with **WoW Forever**, **Classic Era** (Vanilla, Hardcore, Season of Discov
 - **Spending warnings.** A ⚠ icon and tooltip flag anything that would dip into your savings at vendors (including Repair All), trainers, flight masters and the auction house. Buying auction house commodities (or clicking Bid / Buyout in Classic) pops up a heads-up before you confirm.
 - **Piggy ranks.** Level up from *Piglet in Training* to *The Gold Cap Hog* as your lifetime savings grow.
 - **Stats.** A 7-day savings chart, this week's savings, lifetime saved, your total across all characters, goals completed and cashed out, piggies smashed, times caught raiding the piggy, and more.
-- **Info bar support.** Shows your savings on Titan Panel, ElvUI DataTexts, Bazooka, ChocolateBar and other LibDataBroker displays.
+- **Info bar support.** Shows your savings, your spendable gold, or both on Titan Panel, ElvUI DataTexts, Bazooka, ChocolateBar and other LibDataBroker displays.
 - **Floating piggy.** An optional on-screen piggy showing your savings. It's off by default, and you can lock it in place.
 - **Controller support.** Bind a key or controller button to open the piggy. With the game's gamepad mode on, LB / RB switch tabs and the D-pad changes your savings rate.
 - **Minimap button.** Click the piggy on your minimap to open the window. Drag it to move it, or hide it in Settings.

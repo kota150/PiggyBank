@@ -43,7 +43,7 @@ Works with **WoW Forever**, **Classic Era** (Vanilla, Hardcore, Season of Discov
 - **Controller friendly.** Bind a key or controller button to open the piggy. With the game's gamepad mode on, LB / RB switch tabs and the D-pad changes your savings rate.
 - **Minimap button** that lines up with your other addons' buttons and works with minimap button bags.
 - **Optional floating piggy** that shows your savings on screen.
-- **Info bars.** Titan Panel, ElvUI DataTexts, Bazooka, ChocolateBar and other LibDataBroker displays.
+- **Info bars.** Show your savings, your spendable gold, or both on Titan Panel, ElvUI DataTexts, Bazooka, ChocolateBar and other LibDataBroker displays.
 - **Translatable.** All text can be translated.
 
 ![Settings tab](https://raw.githubusercontent.com/kota150/PiggyBank/main/screenshots/settings-tab.png)
