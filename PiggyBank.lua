@@ -11,7 +11,9 @@ local MAX_GOALS = 5
 local WHACKS_NEEDED = 3
 local HISTORY_DAYS = 35
 local DAY = 86400
-local PIG_ICON = "Interface\\Icons\\Ability_Hunter_Pet_Boar"
+local function RankIcon(rank)
+    return "Interface\\AddOns\\PiggyBank\\Art\\Rank" .. rank .. ".tga"
+end
 local COPPER_PER_GOLD = 10000
 local COIN_ICONS = {
     "Interface\\MoneyFrame\\UI-GoldIcon",
@@ -530,7 +532,7 @@ end
 local function ApplyBaganator(widget)
     if not (widget.Money and widget:IsVisible() and IsBaganatorShowingMe(widget)) then return end
     if db.hideReal then
-        local icon = "|T" .. PIG_ICON .. ":0|t "
+        local icon = "|T" .. RankIcon(db.rank) .. ":0|t "
         local text = icon .. GetMoneyString(Spendable(), true):gsub("|T", " |T")
         -- Leave the layout alone when nothing changed; re-laying out bag frames on every
         -- update makes gamepad cursors (ConsolePort) jump around the slots.
@@ -599,7 +601,7 @@ local function CreateOverlay(moneyFrame, checkOwner)
     o.text:SetPoint("RIGHT", o, "RIGHT", -4, 0)
     o.icon = o:CreateTexture(nil, "OVERLAY")
     o.icon:SetSize(14, 14)
-    o.icon:SetTexture(PIG_ICON)
+    o.icon:SetTexture(RankIcon(db.rank))
     o.icon:SetPoint("RIGHT", o.text, "LEFT", -4, 0)
 
     o:SetScript("OnEnter", ShowTooltip)
@@ -676,7 +678,6 @@ local function CreateWidget()
     f.icon = f:CreateTexture(nil, "ARTWORK")
     f.icon:SetSize(32, 32)
     f.icon:SetPoint("LEFT", 6, 0)
-    f.icon:SetTexture(PIG_ICON)
 
     f.savings = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.savings:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 6, -1)
@@ -822,7 +823,6 @@ local function CreateMinimapButton()
     bg:SetPoint("CENTER")
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetSize(18, 18)
-    b.icon:SetTexture(PIG_ICON)
     b.icon:SetPoint("CENTER")
 
     -- Drag around the edge of the minimap
@@ -867,7 +867,7 @@ local function SetupDataBroker()
     ui.broker = LDB:NewDataObject("Piggy Bank", {
         type = "data source",
         label = L["Piggy Bank"],
-        icon = PIG_ICON,
+        icon = RankIcon(db.rank),
         text = "",
         OnClick = function() ui.ToggleWindow() end,
         OnTooltipShow = function(tooltip) FillTooltip(tooltip) end,
@@ -876,7 +876,7 @@ local function SetupDataBroker()
     ui.spendableBroker = LDB:NewDataObject("Piggy Bank Spendable", {
         type = "data source",
         label = L["Spendable"],
-        icon = PIG_ICON,
+        icon = RankIcon(db.rank),
         text = "",
         OnClick = function() ui.ToggleWindow() end,
         OnTooltipShow = function(tooltip) FillTooltip(tooltip) end,
@@ -1182,7 +1182,7 @@ local function AddRankLines(tooltip)
     for i, r in ipairs(RANKS) do
         local reached = i <= db.rank
         local color = reached and 1 or 0.5
-        tooltip:AddDoubleLine((reached and "|TInterface\\RaidFrame\\ReadyCheck-Ready:0|t " or "    ") .. r[2],
+        tooltip:AddDoubleLine((reached and "|TInterface\\RaidFrame\\ReadyCheck-Ready:0|t " or "    ") .. "|T" .. RankIcon(i) .. ":18|t " .. r[2],
             Money(r[1] * COPPER_PER_GOLD), color, color * 0.82, reached and 0 or color, color, color, color)
     end
     tooltip:AddLine(L["Ranks come from lifetime savings, so smashing the piggy never costs you one."], 0.6, 0.6, 0.6, true)
@@ -1517,12 +1517,6 @@ local function CreateWindow()
     tinsert(UISpecialFrames, "PiggyBankFrame") -- close with Escape
 
     if f.SetTitle then f:SetTitle(L["Piggy Bank"]) elseif f.TitleText then f.TitleText:SetText(L["Piggy Bank"]) end
-    if f.SetPortraitToAsset then
-        f:SetPortraitToAsset(PIG_ICON)
-    else
-        local portrait = f.portrait or (f.PortraitContainer and f.PortraitContainer.portrait)
-        if portrait then SetPortraitToTexture(portrait, PIG_ICON) end
-    end
 
     f.pages = {}
     local builders = { BuildPiggyPage, BuildGoalsPage, BuildStatsPage, BuildSettingsPage }
@@ -1650,8 +1644,28 @@ function ui.ToggleWindow()
     ui.window:SetShown(not ui.window:IsShown())
 end
 
+local function RefreshRankArt()
+    if ui.artRank == db.rank then return end
+    local icon = RankIcon(db.rank)
+    local f = ui.window
+    if f.SetPortraitToAsset then
+        f:SetPortraitToAsset(icon)
+    else
+        local portrait = f.portrait or (f.PortraitContainer and f.PortraitContainer.portrait)
+        if portrait then SetPortraitToTexture(portrait, icon) end
+    end
+
+    ui.widget.icon:SetTexture(icon)
+    for _, overlay in pairs(overlays) do overlay.icon:SetTexture(icon) end
+    if ui.broker then ui.broker.icon = icon end
+    if ui.spendableBroker then ui.spendableBroker.icon = icon end
+    if not ui.usingDBIcon then ui.minimapButton.icon:SetTexture(icon) end
+    ui.artRank = db.rank
+end
+
 Refresh = function()
     if not db then return end
+    RefreshRankArt()
     UpdateAccount()
     RefreshOverlays()
     RefreshWidget()

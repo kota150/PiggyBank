@@ -7,7 +7,7 @@
 ## OptionalDeps: Baganator, Bagnon
 ## SavedVariables: PiggyBankAccountDB
 ## SavedVariablesPerCharacter: PiggyBankDB
-## IconTexture: Interface\Icons\Ability_Hunter_Pet_Boar
+## IconTexture: Interface\AddOns\PiggyBank\Art\Rank1.tga
 ## AddonCompartmentFunc: PiggyBank_OnCompartmentClick
 
 Locales.lua
