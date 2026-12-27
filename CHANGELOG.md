@@ -2,6 +2,12 @@
 
 All notable changes to Piggy Bank are listed here.
 
+## [1.5.2] - 2026-12-27
+
+### Added
+- **A portrait for every piggy rank.** All 12 ranks have their own artwork, from *Piglet in Training* to *The Gold Cap Hog*. When you rank up, your portrait changes in the Piggy Bank window, on the floating piggy, and on the bag counter, minimap button and supported info bars.
+- **Preview all 12 portraits** by hovering over **Piggy rank** on the Stats tab.
+
 ## [1.5.1] - 2026-12-21
 
 ### Added
