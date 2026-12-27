@@ -2,6 +2,15 @@
 
 All notable changes to Piggy Bank are listed here.
 
+## [1.6.0] - 2026-12-27
+
+### Added
+- **Piggy moods.** Your piggy looks happy when you save, nervous when you spend and angry when you raid your savings. After 30 quiet seconds it falls asleep.
+- **Rank-up celebrations.** A golden glow, falling coins and a pig call greet your new portrait. Turn off **Play sounds** in Settings for a quiet celebration.
+- **Cracking portraits.** Each whack leaves a new crack. Confirm to shatter the portrait and release your savings, or cancel to keep them safe.
+- **Name your piggy** in Settings. Each character keeps their chosen name across smashes.
+- **Rank progress.** The Piggy tab shows how close your lifetime savings are to the next rank.
+
 ## [1.5.2] - 2026-12-27
 
 ### Added

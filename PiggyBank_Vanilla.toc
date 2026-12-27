@@ -10,4 +10,5 @@
 ## IconTexture: Interface\AddOns\PiggyBank\Art\Rank1.tga
 
 Locales.lua
+Companion.lua
 PiggyBank.lua

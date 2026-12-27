@@ -11,4 +11,5 @@
 ## AddonCompartmentFunc: PiggyBank_OnCompartmentClick
 
 Locales.lua
+Companion.lua
 PiggyBank.lua

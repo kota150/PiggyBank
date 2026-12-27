@@ -5,6 +5,7 @@
 
 local _, ns = ...
 local L = ns.L
+local Companion = ns.Companion
 
 local MAX_RATE = 90
 local MAX_GOALS = 5
@@ -219,12 +220,17 @@ end
 -- Piggy logic
 ---------------------------------------------------------------------------
 
-local function Celebrate(msg)
+local function Celebrate(msg, rankUp)
     Print(msg)
     if RaidNotice_AddMessage and RaidWarningFrame then
         RaidNotice_AddMessage(RaidWarningFrame, msg, ChatTypeInfo["RAID_WARNING"])
     end
-    Sound("READY_CHECK")
+    if rankUp and db.sound then
+        -- Pig squeal alert on newer clients, boar call on Classic.
+        if not PlaySound(316745) then PlaySound(379) end
+    elseif not rankUp then
+        Sound("READY_CHECK")
+    end
 end
 
 local function CheckGoals()
@@ -250,15 +256,50 @@ local function RankFor(lifetime)
     return rank
 end
 
+-- Quadrants in Art/Moods.tga, in reading order.
+local HAPPY, NERVOUS, ANGRY, ASLEEP = 1, 2, 3, 4
+local moods = { L["Happy"], L["Nervous"], L["Angry"], L["Asleep"] }
+local mood = ASLEEP
+local function React(index)
+    mood = index
+    if ui.sleepTimer then ui.sleepTimer:Cancel() end
+    ui.sleepTimer = C_Timer.NewTimer(30, function()
+        ui.sleepTimer = nil
+        mood = ASLEEP
+        Refresh()
+    end)
+end
+
+local function PiggyName()
+    return db.piggyName or L["Piggy"]
+end
+
+local function SaveName(input)
+    local name = input:GetText():gsub("[|%c]", ""):match("^%s*(.-)%s*$")
+    db.piggyName = name ~= "" and name or nil
+    input:SetText(db.piggyName or "")
+    input:ClearFocus()
+    Refresh()
+end
+
+local function RankProgress()
+    local nextRank = RANKS[db.rank + 1]
+    if not nextRank then return 1 end
+    local start = RANKS[db.rank][1] * COPPER_PER_GOLD
+    return (db.lifetime - start) / (nextRank[1] * COPPER_PER_GOLD - start)
+end
+
 local function CheckRank()
     local rank = RankFor(db.lifetime)
     if rank > db.rank then
         db.rank = rank
-        Celebrate(L["Piggy rank up! You're now a |cffffd100%s|r. Oink!"]:format(RANKS[rank][2]))
+        Companion.RankUp(RankIcon(rank), L["Piggy rank up!"], RANKS[rank][2])
+        Celebrate(L["Piggy rank up! You're now a |cffffd100%s|r. Oink!"]:format(RANKS[rank][2]), true)
     end
 end
 
 local function AddToPiggy(copper)
+    React(HAPPY)
     db.savings = db.savings + copper
     db.lifetime = db.lifetime + copper
     db.stats.biggestDeposit = math.max(db.stats.biggestDeposit, copper)
@@ -307,6 +348,10 @@ end
 
 -- A heads-up *before* you spend (auction house purchases).
 local function HeadsUp(price)
+    if not db.broken then
+        React(NERVOUS)
+        if not db.scoldPopup then Refresh() end
+    end
     local msg
     msg, lastHeadsUp = PickRandom(ns.HEADS_UPS, lastHeadsUp)
     msg = L[msg]
@@ -341,7 +386,10 @@ local function OnMoneyChanged()
         db.stats.raided = db.stats.raided + (db.savings - now)
         db.savings = now
         CheckGoals()
+        React(ANGRY)
         Scold(now)
+    elseif delta < 0 and not db.broken then
+        React(NERVOUS)
     end
     Refresh()
 end
@@ -350,6 +398,8 @@ local function BreakPiggy()
     local released = db.savings
     db.savings = 0
     db.broken = true
+    whacks = 0
+    ui.window.smash:Shatter(RankIcon(db.rank))
     db.stats.smashes = db.stats.smashes + 1
     db.stats.smashedOut = db.stats.smashedOut + released
     for _, goal in ipairs(db.goals) do goal.reached = false end
@@ -362,6 +412,7 @@ end
 
 local function NewPiggy()
     db.broken = false
+    React(HAPPY)
     db.stats.piggySince = time()
     Sound("IG_CHARACTER_INFO_OPEN")
     Print(L["A shiny new piggy! Saving %d%% of everything you earn."]:format(db.rate))
@@ -432,6 +483,10 @@ StaticPopupDialogs["PIGGYBANK_BREAK"] = {
     button1 = L["SMASH!"],
     button2 = CANCEL,
     OnAccept = function() BreakPiggy() end,
+    OnHide = function()
+        whacks = 0
+        Refresh()
+    end,
     timeout = 0,
     whileDead = true,
     hideOnEscape = true,
@@ -451,11 +506,11 @@ StaticPopupDialogs["PIGGYBANK_CASHOUT"] = {
 
 local function Whack()
     if db.broken then NewPiggy() return end
+    if whacks >= WHACKS_NEEDED then return end
     whacks = whacks + 1
     whackToken = whackToken + 1
     if whacks >= WHACKS_NEEDED then
-        whacks = 0
-        StaticPopup_Show("PIGGYBANK_BREAK", Money(db.savings))
+        if not StaticPopup_Show("PIGGYBANK_BREAK", Money(db.savings)) then whacks = 0 end
     else
         Sound("IG_ABILITY_ICON_DROP")
         local token = whackToken
@@ -472,6 +527,7 @@ end
 
 local function FillTooltip(tooltip)
     tooltip:AddLine(L["Piggy Bank"] .. (db.broken and (" |cffff5555(" .. L["smashed"] .. ")|r") or ""))
+    if not db.broken then tooltip:AddDoubleLine(PiggyName(), moods[mood], 1, .6, .8, 1, 1, 1) end
     tooltip:AddLine(RANKS[db.rank][2], 1, 0.82, 0)
     tooltip:AddDoubleLine(L["Spendable"], Money(Spendable()), 1, 1, 1, 1, 1, 1)
     tooltip:AddDoubleLine(L["In the piggy"], Money(db.savings), 1, 0.53, 0.8, 1, 1, 1)
@@ -678,6 +734,8 @@ local function CreateWidget()
     f.icon = f:CreateTexture(nil, "ARTWORK")
     f.icon:SetSize(32, 32)
     f.icon:SetPoint("LEFT", 6, 0)
+    f.mood = Companion.MoodIcon(f, 18)
+    f.mood:SetPoint("BOTTOMRIGHT", f.icon, "BOTTOMRIGHT", 3, -3)
 
     f.savings = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.savings:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 6, -1)
@@ -735,6 +793,7 @@ local function RefreshWidget()
     local f = ui.widget
     f:SetShown(db.widget.shown or f.scolding)
     f.icon:SetDesaturated(db.broken)
+    f.mood:SetMood(not db.broken and mood or nil)
     f.savings:SetText(db.broken and ("|cffff5555" .. L["Smashed!"] .. "|r " .. L["Click for a new one"]) or Money(db.savings))
     f.spendable:SetText(L["Spendable: %s"]:format(Money(Spendable())))
     f:SetWidth(math.max(140, 50 + math.max(f.savings:GetStringWidth(), f.spendable:GetStringWidth())))
@@ -1056,6 +1115,12 @@ end
 
 local TAB_NAMES = { L["Piggy"], L["Goals"], L["Stats"], L["Settings"] }
 
+local function NextRankText()
+    local next = RANKS[db.rank + 1]
+    if not next then return L["Top rank!"] end
+    return L["Next: %s in %s"]:format(next[2], Money(next[1] * COPPER_PER_GOLD - db.lifetime))
+end
+
 local function BuildPiggyPage(f, page)
     local _, piggyLine = Header(page, L["In the Piggy"], 0)
     f.rankText = Label(page, "GameFontNormal", "TOPRIGHT", -8, 0)
@@ -1070,11 +1135,25 @@ local function BuildPiggyPage(f, page)
     f.spendableCoins = CoinDisplay(page, "GameFontHighlight", 13)
     f.spendableCoins:SetPoint("TOPLEFT", 100, -74)
 
-    local _, rateLine = Header(page, L["Savings Rate"], -106)
-    f.rateText = Label(page, "GameFontHighlightLarge", "TOPRIGHT", -8, -103)
+    f.moodIcon = Companion.MoodIcon(page, 36)
+    f.moodIcon:SetPoint("TOPLEFT", 12, -98)
+    f.companion = Label(page, "GameFontHighlightSmall", "TOPLEFT", 56, -98)
+    f.rankBar = CreateFrame("StatusBar", nil, page)
+    f.rankBar:SetPoint("TOPLEFT", 56, -115)
+    f.rankBar:SetSize(288, 18)
+    f.rankBar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    f.rankBar:SetStatusBarColor(.64, .37, .06)
+    f.rankBar:SetMinMaxValues(0, 1)
+    local bg = f.rankBar:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(.14, .09, .04, .9)
+    f.nextRank = Label(f.rankBar, "GameFontHighlightSmall", "CENTER", 0, 0)
+
+    local _, rateLine = Header(page, L["Savings Rate"], -146)
+    f.rateText = Label(page, "GameFontHighlightLarge", "TOPRIGHT", -8, -143)
     rateLine:SetPoint("RIGHT", f.rateText, "LEFT", -8, 0)
     local minus = Button(page, "-", 24, function() SetRate(db.rate - (IsShiftKeyDown() and 5 or 1)) end)
-    minus:SetPoint("TOPLEFT", 10, -132)
+    minus:SetPoint("TOPLEFT", 10, -172)
     f.rateSlider = Slider(page, 234, 0, MAX_RATE, function(v) if db and v ~= db.rate then SetRate(v) end end)
     f.rateSlider:SetPoint("LEFT", minus, "RIGHT", 18, 0)
     local plus = Button(page, "+", 24, function() SetRate(db.rate + (IsShiftKeyDown() and 5 or 1)) end)
@@ -1083,9 +1162,9 @@ local function BuildPiggyPage(f, page)
     Label(page, "GameFontDisableSmall", "TOPRIGHT", f.rateSlider, "BOTTOMRIGHT", 0, -2):SetText(MAX_RATE .. "%")
     Label(page, "GameFontHighlightSmall", "TOP", f.rateSlider, "BOTTOM", 0, -2):SetText(L["of everything you earn"])
 
-    Header(page, L["Feed the Piggy"], -196)
+    Header(page, L["Feed the Piggy"], -236)
     f.feedInput = CoinInput(page)
-    f.feedInput:SetPoint("TOPLEFT", 10, -220)
+    f.feedInput:SetPoint("TOPLEFT", 10, -260)
     local function SubmitFeed()
         local copper = f.feedInput:GetCopper()
         if copper <= 0 then return end
@@ -1093,16 +1172,18 @@ local function BuildPiggyPage(f, page)
     end
     f.feedInput:OnEnter(SubmitFeed)
     Button(page, L["Feed"], 80, SubmitFeed):SetPoint("LEFT", f.feedInput, "RIGHT", 10, 0)
-    Label(page, "GameFontDisableSmall", "TOPLEFT", 12, -248):SetText(L["Drop in spendable gold by hand. No take-backs!"])
+    Label(page, "GameFontDisableSmall", "TOPLEFT", 12, -288):SetText(L["Drop in spendable gold by hand. No take-backs!"])
 
-    Header(page, L["Break the Piggy"], -280)
-    local breakHelp = Label(page, "GameFontHighlightSmall", "TOPLEFT", 12, -302)
-    breakHelp:SetWidth(330)
+    Header(page, L["Break the Piggy"], -320)
+    local breakHelp = Label(page, "GameFontHighlightSmall", "TOPLEFT", 12, -342)
+    f.smash = Companion.SmashPortrait(page)
+    f.smash:SetPoint("TOPRIGHT", -12, -342)
+    breakHelp:SetWidth(268)
     breakHelp:SetJustifyH("LEFT")
-    breakHelp:SetText(L["Need your gold back? Whack the piggy %d times to smash it open. It won't save again until you start a new one (free)."]:format(WHACKS_NEEDED))
+    breakHelp:SetText(L["Whack %d times, then confirm to release your gold. Start a new piggy for free to save again."]:format(WHACKS_NEEDED))
     f.breakBtn = Button(page, "", 220, Whack)
     f.breakBtn:SetHeight(26)
-    f.breakBtn:SetPoint("TOP", page, "TOP", 0, -334)
+    f.breakBtn:SetPoint("TOP", page, "TOP", -32, -378)
 end
 
 local function BuildGoalsPage(f, page)
@@ -1168,12 +1249,6 @@ local function BuildGoalsPage(f, page)
     f.addGoalBtn = Button(page, L["Add Goal"], 120, SubmitGoal)
     f.addGoalBtn:SetPoint("TOPLEFT", 80, -310)
     Label(page, "GameFontDisableSmall", "TOPLEFT", 12, -344):SetText(L["Reached a goal? Click Cash Out to spend just that amount."])
-end
-
-local function NextRankText()
-    local next = RANKS[db.rank + 1]
-    if not next then return L["Top rank!"] end
-    return L["Next: %s in %s"]:format(next[2], Money(next[1] * COPPER_PER_GOLD - db.lifetime))
 end
 
 local function AddRankLines(tooltip)
@@ -1316,6 +1391,21 @@ local function BuildSettingsPage(f, page)
         fs:SetText(text or "")
         return fs
     end
+
+    Section(L["Piggy name"])
+    local name = EditBox(child, 184)
+    name:SetPoint("TOPLEFT", 16, y)
+    name:SetMaxLetters(18)
+    name:SetScript("OnShow", function(self) self:SetText(db.piggyName or "") end)
+    name:SetScript("OnEnterPressed", SaveName)
+    name:SetScript("OnEscapePressed", function(self)
+        self:SetText(db.piggyName or "")
+        self:ClearFocus()
+    end)
+    Button(child, L["Save"], 90, function() SaveName(name) end):SetPoint("LEFT", name, "RIGHT", 10, 0)
+    y = y - 26
+    Text("GameFontDisableSmall", L["Leave blank and save to restore the default name."])
+    y = y - 26
 
     Section(L["Display"])
     Check(L["Show only spendable gold in my bags"],
@@ -1589,6 +1679,15 @@ local function RefreshWindow()
 
     -- Piggy tab
     f.rankText:SetText(RANKS[db.rank][2])
+    f.moodIcon:SetMood(not db.broken and mood or nil)
+    f.companion:SetText(PiggyName() .. "  ·  " .. (db.broken and L["Smashed!"] or moods[mood]))
+    f.rankBar:SetValue(RankProgress())
+    f.nextRank:SetText(NextRankText())
+    if RANKS[db.rank + 1] and f.nextRank:GetStringWidth() > 282 then
+        f.nextRank:SetText(RANKS[db.rank + 1][2] .. "  ·  " .. math.floor(RankProgress() * 100) .. "%")
+    end
+    f.smash:Update(RankIcon(db.rank), whacks, db.broken)
+    f.breakBtn:SetEnabled(whacks < WHACKS_NEEDED)
     f.savingsCoins:SetAmount(db.savings)
     f.spendableCoins:SetAmount(Spendable())
     if db.broken then
@@ -1600,6 +1699,8 @@ local function RefreshWindow()
     f.rateSlider:SetValue(db.rate)
     if db.broken then
         f.breakBtn:SetText(L["Start a New Piggy"])
+    elseif whacks >= WHACKS_NEEDED then
+        f.breakBtn:SetText(L["CRACK!"])
     elseif whacks == 0 then
         f.breakBtn:SetText(L["Break the Piggy Bank"])
     elseif whacks == WHACKS_NEEDED - 1 then
